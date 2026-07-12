@@ -1,0 +1,174 @@
+C#
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using TaskManagement.Models;
+using TaskManagement.Dtos;
+
+namespace TaskManagement.Controllers;
+
+[ApiController]
+[Route("api")]
+public class TaskController : ControllerBase
+{
+    private readonly TaskDbContext _db;
+
+    public TaskController(TaskDbContext db)
+    {
+        _db = db;
+    }
+
+    [HttpPost("categories")]
+    public async Task<IActionResult> CreateCategory(CreateCategoryRequest req)
+    {
+        if (!ModelState.IsValid) return BadRequest(ModelState);
+
+        var category = new Category { Name = req.Name };
+        
+        _db.Categories.Add(category);
+        await _db.SaveChangesAsync();
+
+        return CreatedAtAction(nameof(GetCategories), null, 
+            new CategoryResponse(category.Id, category.Name, category.CreatedAt));
+    }
+
+    [HttpGet("categories")]
+    public async Task<IActionResult> GetCategories()
+    {
+        var data = await _db.Categories
+            .Select(c => new CategoryResponse(c.Id, c.Name, c.CreatedAt))
+            .ToListAsync();
+            
+        return Ok(data);
+    }
+
+    [HttpPost("tasks")]
+    public async Task<IActionResult> CreateTask(CreateTaskRequest req)
+    {
+        if (!ModelState.IsValid) return BadRequest(ModelState);
+
+        var isCategoryValid = await _db.Categories.AnyAsync(c => c.Id == req.CategoryId);
+        if (!isCategoryValid)
+        {
+            return BadRequest(new { error = "CategoryId tidak valid atau tidak ditemukan" });
+        }
+
+        var task = new TaskItem
+        {
+            Title = req.Title,
+            Description = req.Description,
+            CategoryId = req.CategoryId,
+            Status = req.Status,
+            DueDate = req.DueDate
+        };
+
+        _db.Tasks.Add(task);
+        await _db.SaveChangesAsync();
+
+        return CreatedAtAction(nameof(GetTaskById), new { id = task.Id }, task.Id);
+    }
+
+    [HttpGet("tasks")]
+    public async Task<IActionResult> GetTasks(
+        [FromQuery] TaskStatus? status,
+        [FromQuery] Guid? categoryId,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10)
+    {
+        var query = _db.Tasks.Include(t => t.Category).AsQueryable();
+
+        if (status.HasValue) 
+            query = query.Where(t => t.Status == status.Value);
+
+        if (categoryId.HasValue) 
+            query = query.Where(t => t.CategoryId == categoryId.Value);
+
+        var total = await query.CountAsync();
+        
+        var list = await query
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(t => new TaskResponse(
+                t.Id, t.Title, t.Description, t.CategoryId,
+                t.Category != null ? t.Category.Name : string.Empty,
+                t.Status, t.DueDate, t.CreatedAt, t.UpdatedAt
+            ))
+            .ToListAsync();
+
+        return Ok(new {
+            total,
+            page,
+            pageSize,
+            data = list
+        });
+    }
+
+    [HttpGet("tasks/{id}")]
+    public async Task<IActionResult> GetTaskById(Guid id)
+    {
+        var task = await _db.Tasks
+            .Include(t => t.Category)
+            .FirstOrDefaultAsync(t => t.Id == id);
+
+        if (task == null) return NotFound(new { message = "Tugas tidak ditemukan" });
+
+        return Ok(new TaskResponse(
+            task.Id, task.Title, task.Description, task.CategoryId,
+            task.Category?.Name ?? string.Empty,
+            task.Status, task.DueDate, task.CreatedAt, task.UpdatedAt
+        ));
+    }
+
+    [HttpPut("tasks/{id}")]
+    public async Task<IActionResult> UpdateTask(Guid id, UpdateTaskRequest req)
+    {
+        if (!ModelState.IsValid) return BadRequest(ModelState);
+
+        var task = await _db.Tasks.FirstOrDefaultAsync(t => t.Id == id);
+        if (task == null) return NotFound(new { message = "Tugas tidak ditemukan" });
+
+        var isCategoryValid = await _db.Categories.AnyAsync(c => c.Id == req.CategoryId);
+        if (!isCategoryValid) return BadRequest(new { error = "CategoryId tidak valid" });
+
+        if (task.Status != req.Status)
+        {
+            task.UpdatedAt = DateTime.UtcNow;
+        }
+
+        task.Title = req.Title;
+        task.Description = req.Description;
+        task.CategoryId = req.CategoryId;
+        task.Status = req.Status;
+        task.DueDate = req.DueDate;
+
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpPatch("tasks/{id}/status")]
+    public async Task<IActionResult> UpdateStatus(Guid id, UpdateStatusRequest req)
+    {
+        var task = await _db.Tasks.FirstOrDefaultAsync(t => t.Id == id);
+        if (task == null) return NotFound(new { message = "Tugas tidak ditemukan" });
+
+        if (task.Status != req.Status)
+        {
+            task.Status = req.Status;
+            task.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync();
+        }
+
+        return NoContent();
+    }
+
+    [HttpDelete("tasks/{id}")]
+    public async Task<IActionResult> DeleteTask(Guid id)
+    {
+        var task = await _db.Tasks.FirstOrDefaultAsync(t => t.Id == id);
+        if (task == null) return NotFound(new { message = "Tugas tidak ditemukan" });
+
+        task.IsDeleted = true;
+        await _db.SaveChangesAsync();
+
+        return Ok(new { success = true, message = "Task berhasil dihapus" });
+    }
+}

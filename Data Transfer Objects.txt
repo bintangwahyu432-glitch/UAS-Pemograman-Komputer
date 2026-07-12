@@ -1,0 +1,41 @@
+C#
+using System;
+using System.ComponentModel.DataAnnotations;
+
+namespace TaskManagement.Dtos;
+
+public record CreateCategoryRequest(
+    [Required, MaxLength(50)] string Name
+);
+
+public record CategoryResponse(Guid Id, string Name, DateTime CreatedAt);
+
+public record CreateTaskRequest(
+    [Required, MaxLength(100)] string Title,
+    string? Description,
+    [Required] Guid CategoryId,
+    TaskStatus Status,
+    DateTime? DueDate
+);
+
+public record UpdateTaskRequest(
+    [Required, MaxLength(100)] string Title,
+    string? Description,
+    [Required] Guid CategoryId,
+    TaskStatus Status,
+    DateTime? DueDate
+);
+
+public record UpdateStatusRequest(TaskStatus Status);
+
+public record TaskResponse(
+    Guid Id,
+    string Title,
+    string? Description,
+    Guid CategoryId,
+    string CategoryName,
+    TaskStatus Status,
+    DateTime? DueDate,
+    DateTime CreatedAt,
+    DateTime? UpdatedAt
+);

@@ -1,0 +1,56 @@
+C#
+using System;
+using System.ComponentModel.DataAnnotations;
+using Microsoft.EntityFrameworkCore;
+
+namespace TaskManagement.Models;
+
+public enum TaskStatus
+{
+    Todo,
+    InProgress,
+    Done
+}
+
+public class Category
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    
+    [Required, MaxLength(50)]
+    public string Name { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public bool IsDeleted { get; set; }
+}
+
+public class TaskItem
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    
+    [Required, MaxLength(100)]
+    public string Title { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public Guid CategoryId { get; set; }
+    public Category? Category { get; set; }
+    public TaskStatus Status { get; set; } = TaskStatus.Todo;
+    public DateTime? DueDate { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? UpdatedAt { get; set; }
+    public bool IsDeleted { get; set; }
+}
+
+public class TaskDbContext : DbContext
+{
+    public TaskDbContext(DbContextOptions<TaskDbContext> options) : base(options) { }
+
+    public DbSet<Category> Categories { get; set; }
+    public DbSet<TaskItem> Tasks { get; set; }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        // filter data yang belum dihapus saja
+        modelBuilder.Entity<TaskItem>().HasQueryFilter(t => !t.IsDeleted);
+        modelBuilder.Entity<Category>().HasQueryFilter(c => !c.IsDeleted);
+    }
+}
